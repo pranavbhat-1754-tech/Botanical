@@ -740,73 +740,69 @@
         // ============================================================
         // 3. LIVE GEMINI API + GOOGLE SEARCH GROUNDING
         // ============================================================
-        async function fetchPlantFromGemini(query) {
-            //const apiKey = "AQ.Ab8RN6JUo3zUx5M7VWXT3HCrCKgD1zblN_VLC1_lVTxIisK4TQ"; // Canvas runtime injects the API key automatically
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=AQ.Ab8RN6JUo3zUx5M7VWXT3HCrCKgD1zblN_VLC1_lVTxIisK4TQ`;
+        async function fetchPlantFromGemini(plantName, apiKey) {
+        const apiKey = "AQ.Ab8RN6JUo3zUx5M7VWXT3HCrCKgD1zblN_VLC1_lVTxIisK4TQ"; // Canvas runtime injects the API key automatically
 
-            const systemInstruction = `You are a world-class botanist and taxonomy expert.
-Search for accurate, real-world botanical details about the plant requested by the user.
-Respond with ONLY a valid raw JSON object (no markdown fences, no commentary) using this exact schema:
+        const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey.trim()
+    },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            {
+              text: `Return ONLY valid JSON (no markdown code fences, no extra text) for the plant "${plantName}". Use these exact keys:
 {
-  "commonName": "string",
-  "scientificName": "string",
-  "family": "string",
-  "description": "2-sentence vivid botanical description",
-  "nativeRegion": "string",
-  "habitat": "string",
-  "climate": "string",
-  "soil": "string",
-  "sunlight": "concise e.g. Full Sun",
-  "water": "concise e.g. Moderate",
-  "lifespan": "concise e.g. 50-100 years",
-  "fruitOrFlower": "2-sentence description of its fruit, seeds, or flower",
-  "harvestSeason": "string",
-  "edibleStatus": "e.g. Edible Fruit | Non-Edible | Edible Seeds",
-  "isEdible": true,
-  "botanicalFacts": ["fact 1", "fact 2", "fact 3"],
-  "plantCategory": "one of: tree, palm, cactus, flower, shrub, vine, fern, succulent"
-}`;
-
-            const payload = {
-                contents: [{ parts: [{ text: `Provide accurate botanical details for the plant: "${query}"` }] }],
-                tools: [{ google_search: {} }],
-                systemInstruction: { parts: [{ text: systemInstruction }] }
-            };
-
-            const response = await fetchWithBackoff(apiUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            const result = await response.json();
-            const candidate = result.candidates?.[0];
-            const rawText = candidate?.content?.parts?.[0]?.text;
-            if (!rawText) throw new Error('Empty Gemini response');
-
-            // Extract clean JSON even if wrapped in markdown backticks
-            const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-            if (!jsonMatch) throw new Error('Could not parse botanical JSON');
-            const parsed = JSON.parse(jsonMatch[0]);
-
-            // Validate plantCategory
-            const validCategories = ['tree', 'palm', 'cactus', 'flower', 'shrub', 'vine', 'fern', 'succulent'];
-            const cat = (parsed.plantCategory || 'tree').toLowerCase().trim();
-            parsed.plantCategory = validCategories.includes(cat) ? cat : 'tree';
-
-            // Extract Google Search grounding sources
-            let sources = [];
-            const groundingMetadata = candidate?.groundingMetadata;
-            if (groundingMetadata?.groundingAttributions) {
-                sources = groundingMetadata.groundingAttributions
-                    .map(a => ({ uri: a.web?.uri, title: a.web?.title }))
-                    .filter(s => s.uri && s.title)
-                    .slice(0, 4);
+  "name": "Common name",
+  "scientificName": "Scientific binomial name",
+  "family": "Plant family",
+  "category": "One of: tree, palm, cactus, flower, shrub, vine, fern, succulent",
+  "region": "Native region",
+  "habitat": "Typical habitat",
+  "climate": "Climate zone",
+  "soil": "Preferred soil",
+  "sunlight": "Sunlight requirement",
+  "water": "Watering needs",
+  "lifespan": "Annual, Biennial, or Perennial",
+  "fruit": "Fruit or seed produced (or 'None / ornamental')",
+  "harvest": "Harvest or bloom season",
+  "edible": "Yes, No, or Partially",
+  "description": "Concise 2-3 sentence botanical overview",
+  "facts": ["Fact 1", "Fact 2", "Fact 3"]
+}`
             }
-
-            return { data: parsed, sources };
+          ]
         }
+      ],
+      tools: [{ google_search: {} }]
+    })
+  });
 
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Gemini API ${response.status}: ${errText}`);
+  }
+
+  const data = await response.json();
+  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+  const cleaned = rawText.replace(/```json|```/g, "").trim();
+  const plantData = JSON.parse(cleaned);
+
+  // Extract grounding web citations if available
+  const chunks = data.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+  plantData.sources = chunks
+    .filter((c) => c.web?.uri)
+    .map((c) => ({ title: c.web.title || c.web.uri, uri: c.web.uri }));
+
+  return plantData;
+}
+
+      
         // ============================================================
         // 4. REAL PHOTO FETCH VIA WIKIPEDIA REST API
         // ============================================================
