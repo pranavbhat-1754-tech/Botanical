@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Botanica 3D — Interactive Botanical Explorer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Playfair Display -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        sage: {
+                            50: '#f4f7f4',
+                            100: '#e5ebe5',
+                            200: '#ccdacb',
+                            300: '#a6bfa6',
+                            400: '#7aa07a',
+                            500: '#588258',
+                            600: '#446744',
+                            700: '#375237',
+                            800: '#2e432e',
+                            900: '#263726',
+                        },
+                        cream: {
+                            50: '#fdfcf9',
+                            100: '#f8f5ee',
+                            200: '#efe9db',
+                            300: '#e2d7c0',
+                        },
+                        terracotta: {
+                            400: '#d47c5d',
+                            500: '#c46445',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f8f5ee;
+            color: #263726;
+        }
+        /* Subtle custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f4f7f4;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #a6bfa6;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #7aa07a;
+        }
+        /* 3D Canvas Container */
+        #canvas-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 380px;
+            touch-action: none;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        #canvas-container canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+            border-radius: 1rem;
+        }
+        /* Smooth fade animation */
+        .fade-in {
+            animation: fadeIn 0.35s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Glass overlay pills */
+        .glass-pill {
+            background: rgba(253, 252, 249, 0.85);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(204, 218, 203, 0.6);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sage-200 selection:text-sage-900">
+
+    <!-- Header & Search Section -->
+    <header class="sticky top-0 z-40 bg-cream-50/90 backdrop-blur-md border-b border-sage-200/70 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <!-- Brand Logo -->
+                <div class="flex items-center gap-3 shrink-0 cursor-pointer" onclick="selectPlant('mango')">
+                    <div class="w-10 h-10 rounded-xl bg-sage-700 text-cream-50 flex items-center justify-center shadow-sm">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21V9m0 0c0-3.5 2.5-6 6-6 0 3.5-2.5 6-6 6zm0 0c0-3.5-2.5-6-6-6 0 3.5 2.5 6 6 6zm0 6c-2.5 0-4.5-1.5-5.5-3.5M12 15c2.5 0 4.5-1.5 5.5-3.5"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="font-serif text-xl font-bold tracking-tight text-sage-900 leading-none">Botanica <span class="text-sage-500 font-sans font-medium text-sm tracking-wide uppercase">3D</span></h1>
+                        <p class="text-[11px] text-sage-600 font-medium tracking-wide mt-0.5">Interactive Botanical Explorer</p>
+                    </div>
+                </div>
+
+                <!-- Search Bar with Autocomplete -->
+                <div class="relative flex-1 max-w-2xl">
+                    <div class="relative flex items-center">
+                        <svg class="w-5 h-5 text-sage-500 absolute left-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z"/>
+                        </svg>
+                        <input
+                            type="text"
+                            id="search-input"
+                            autocomplete="off"
+                            placeholder="Search by common or scientific name (e.g., Mango, Monstera, Acer)..."
+                            class="w-full pl-11 pr-24 py-2.5 rounded-xl bg-white border border-sage-200 text-sage-900 placeholder-sage-400 text-sm focus:outline-none focus:ring-2 focus:ring-sage-400 focus:border-transparent shadow-inner transition-all"
+                        />
+                        <button
+                            id="clear-search-btn"
+                            onclick="clearSearch()"
+                            class="hidden absolute right-16 p-1 text-sage-400 hover:text-sage-700 transition-colors"
+                            title="Clear search"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
+                        <button
+                            onclick="handleSearchSubmit()"
+                            class="absolute right-1.5 px-3 py-1.5 bg-sage-700 hover:bg-sage-800 text-cream-50 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                        >
+                            Explore
+                        </button>
+                    </div>
+
+                    <!-- Autocomplete Dropdown -->
+                    <div
+                        id="autocomplete-dropdown"
+                        class="hidden absolute top-full left-0 right-0 mt-1.5 bg-white rounded-xl border border-sage-200 shadow-xl overflow-hidden z-50 max-h-72 overflow-y-auto"
+                    ></div>
+                </div>
+            </div>
+
+            <!-- Quick-Select Featured Chips -->
+            <div class="mt-3 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" id="chips-container">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-sage-500 shrink-0 mr-1">Featured:</span>
+                <!-- Chips injected by JS -->
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <!-- View Mode Notification / Toast (No alert()) -->
+        <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-sage-800 text-cream-50 px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transition-all">
+            <span id="toast-msg">Notification</span>
+        </div>
+
+        <!-- Side-by-side Layout on Desktop, Stacked on Mobile -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Left Column: Visual Stage (3D Model & Photo Gallery) -->
+            <section class="lg:col-span-7 flex flex-col gap-4">
+                <div class="bg-white rounded-2xl border border-sage-200/80 shadow-sm overflow-hidden">
+                    <!-- Stage Top Bar: View Toggle -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-sage-100 bg-cream-50/60">
+                        <div class="flex items-center gap-1 bg-sage-100/80 p-1 rounded-xl">
+                            <button
+                                id="tab-3d"
+                                onclick="setViewMode('3d')"
+                                class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 bg-white text-sage-900 shadow-sm"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+                                    <line x1="12" y1="22.08" x2="12" y2="12"/>
+                                </svg>
+                                3D Interactive
+                            </button>
+                            <button
+                                id="tab-photo"
+                                onclick="setViewMode('photo')"
+                                class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-sage-600 hover:text-sage-900"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                                    <polyline points="21 15 16 10 5 21"/>
+                                </svg>
+                                Photo View
+                            </button>
+                            <button
+                                id="tab-split"
+                                onclick="setViewMode('split')"
+                                class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-sage-600 hover:text-sage-900"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                                    <line x1="12" y1="3" x2="12" y2="21"/>
+                                </svg>
+                                Split View
+                            </button>
+                        </div>
+
+                        <!-- Live Interaction Hint -->
+                        <div class="text-[11px] text-sage-500 font-medium flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-sage-500 animate-pulse"></span>
+                            <span id="stage-hint">Drag to rotate • Scroll to zoom</span>
+                        </div>
+                    </div>
+
+                    <!-- Stage Content Container -->
+                    <div id="stage-wrapper" class="p-3 bg-gradient-to-b from-sage-50/70 to-cream-100/70">
+                        <div id="stage-grid" class="grid grid-cols-1 gap-3">
+                            <!-- 3D Viewer Panel -->
+                            <div id="panel-3d" class="relative rounded-xl overflow-hidden bg-gradient-to-b from-[#eef3ec] to-[#e2ebe0] border border-sage-200/70 h-[430px] sm:h-[490px]">
+                                <div id="canvas-container"></div>
+
+                                <!-- Camera Presets & Auto-Rotate Floating Bar -->
+                                <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+                                    <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+                                        <button onclick="setCameraPreset('front')" class="glass-pill px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-sage-800 hover:bg-white transition-colors shadow-sm">Front</button>
+                                        <button onclick="setCameraPreset('top')" class="glass-pill px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-sage-800 hover:bg-white transition-colors shadow-sm">Top</button>
+                                        <button onclick="setCameraPreset('side')" class="glass-pill px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-sage-800 hover:bg-white transition-colors shadow-sm">Side</button>
+                                        <button onclick="setCameraPreset('reset')" class="glass-pill px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-sage-800 hover:bg-white transition-colors shadow-sm">Reset</button>
+                                    </div>
+                                    <button
+                                        id="autorotate-btn"
+                                        onclick="toggleAutoRotate()"
+                                        class="glass-pill pointer-events-auto px-3 py-1.5 rounded-lg text-[11px] font-semibold text-sage-800 hover:bg-white transition-colors shadow-sm flex items-center gap-1.5"
+                                    >
+                                        <svg class="w-3.5 h-3.5 text-sage-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                        </svg>
+                                        <span id="autorotate-label">Auto-Rotate: ON</span>
+                                    </button>
+                                </div>
+
+                                <!-- 3D Model Label Badge -->
+                                <div class="absolute top-3 left-3 glass-pill px-2.5 py-1 rounded-lg text-[11px] font-medium text-sage-700 pointer-events-none flex items-center gap-1.5">
+                                    <span>Procedural 3D Specimen</span>
+                                </div>
+                            </div>
+
+                            <!-- Photo View Panel -->
+                            <div id="panel-photo" class="hidden relative rounded-xl overflow-hidden bg-cream-100 border border-sage-200/70 h-[430px] sm:h-[490px]">
+                                <img
+                                    id="plant-photo"
+                                    src=""
+                                    alt="Plant Photograph"
+                                    class="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
+                                    onerror="handleImageError()"
+                                />
+                                <!-- Caption Overlay -->
+                                <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent p-4 text-cream-50">
+                                    <p id="photo-caption" class="text-xs font-medium leading-snug"></p>
+                                </div>
+                                <div class="absolute top-3 left-3 glass-pill px-2.5 py-1 rounded-lg text-[11px] font-medium text-sage-800">
+                                    Botanical Photography
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Habitat Metrics Strip -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-white rounded-xl p-3.5 border border-sage-200/80 shadow-sm flex flex-col gap-1">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-sage-500 flex items-center gap-1">
+                            ☀️ Sunlight
+                        </span>
+                        <span id="metric-sun" class="text-sm font-semibold text-sage-900">—</span>
+                    </div>
+                    <div class="bg-white rounded-xl p-3.5 border border-sage-200/80 shadow-sm flex flex-col gap-1">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-sage-500 flex items-center gap-1">
+                            💧 Water
+                        </span>
+                        <span id="metric-water" class="text-sm font-semibold text-sage-900">—</span>
+                    </div>
+                    <div class="bg-white rounded-xl p-3.5 border border-sage-200/80 shadow-sm flex flex-col gap-1">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-sage-500 flex items-center gap-1">
+                            🌡️ Climate
+                        </span>
+                        <span id="metric-climate" class="text-sm font-semibold text-sage-900">—</span>
+                    </div>
+                    <div class="bg-white rounded-xl p-3.5 border border-sage-200/80 shadow-sm flex flex-col gap-1">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-sage-500 flex items-center gap-1">
+                            ⏳ Lifespan
+                        </span>
+                        <span id="metric-lifespan" class="text-sm font-semibold text-sage-900">—</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Column: Rich Plant Details Panel -->
+            <section class="lg:col-span-5 flex flex-col gap-4" id="details-panel">
+                <div class="bg-white rounded-2xl border border-sage-200/80 shadow-sm p-5 sm:p-6 fade-in">
+                    <!-- Title & Taxonomy -->
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <span id="detail-family" class="inline-block px-2.5 py-0.5 rounded-full bg-sage-100 text-sage-700 text-[11px] font-semibold uppercase tracking-wider mb-2">
+                                Family
+                            </span>
+                            <h2 id="detail-common-name" class="font-serif text-3xl font-bold text-sage-900 leading-tight">
+                                Mango Tree
+                            </h2>
+                            <p id="detail-scientific-name" class="font-serif italic text-sage-600 text-base mt-0.5">
+                                Mangifera indica
+                            </p>
+                        </div>
+                        <span id="detail-emoji" class="text-4xl select-none bg-cream-100 p-2.5 rounded-2xl border border-cream-200">🥭</span>
+                    </div>
+
+                    <!-- Description -->
+                    <p id="detail-description" class="mt-4 text-sm text-sage-700 leading-relaxed"></p>
+
+                    <hr class="my-5 border-sage-100" />
+
+                    <!-- Fruit / Flower Section -->
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-sage-800 flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-terracotta-400"></span>
+                                Fruit &amp; Flower Profile
+                            </h3>
+                            <span id="detail-edible-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold"></span>
+                        </div>
+                        <div class="bg-cream-50 rounded-xl p-4 border border-cream-200/80 space-y-2">
+                            <p id="detail-fruit-desc" class="text-sm text-sage-800 leading-relaxed"></p>
+                            <div class="flex items-center gap-2 text-xs text-sage-600 pt-1">
+                                <span class="font-semibold text-sage-800">Harvest / Bloom Season:</span>
+                                <span id="detail-harvest"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="my-5 border-sage-100" />
+
+                    <!-- Where It Grows -->
+                    <div class="space-y-2.5">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-sage-800 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-sage-500"></span>
+                            Where It Grows &amp; Habitat
+                        </h3>
+                        <ul class="space-y-2 text-sm text-sage-700">
+                            <li class="flex items-start gap-2">
+                                <span class="font-semibold text-sage-900 min-w-[95px]">Native Region:</span>
+                                <span id="detail-region"></span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <span class="font-semibold text-sage-900 min-w-[95px]">Ideal Habitat:</span>
+                                <span id="detail-habitat"></span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <span class="font-semibold text-sage-900 min-w-[95px]">Soil Type:</span>
+                                <span id="detail-soil"></span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <span class="font-semibold text-sage-900 min-w-[95px]">Growth Habit:</span>
+                                <span id="detail-habit"></span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <hr class="my-5 border-sage-100" />
+
+                    <!-- Fascinating Facts -->
+                    <div class="space-y-2.5">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-sage-800 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-sage-400"></span>
+                            Botanical Facts
+                        </h3>
+                        <ul id="detail-facts" class="space-y-2 text-sm text-sage-700"></ul>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-auto border-t border-sage-200/70 bg-cream-50 py-5">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-sage-500">
+            <p><strong class="text-sage-700">Botanica 3D</strong> — Explore flora in rich detail &amp; interactive 3D.</p>
+            <p>Powered by procedural Three.js geometry • Built for botanical discovery</p>
+        </div>
+    </footer>
+
+    <!-- Application Logic & Three.js Procedural 3D Engine -->
+    <script>
+        // ============================================================
+        // 1. BOTANICAL DATABASE
+        // ============================================================
+        const PLANTS = {
+            mango: {
+                id: 'mango',
+                commonName: 'Mango Tree',
+                scientificName: 'Mangifera indica',
+                family: 'Anacardiaceae',
+                emoji: '🥭',
+                modelType: 'mango',
+                description: 'Often celebrated as the "King of Fruits," the mango tree is a lush, long-lived evergreen prized for its dense, rounded canopy of glossy dark-green leaves and sweet, aromatic drupes.',
+                region: 'South Asia (India, Myanmar, Bangladesh)',
+                climate: 'Tropical & Subtropical',
+                habitat: 'Lowland forests, orchards, and warm river valleys',
+                soil: 'Deep, well-draining loamy or alluvial soil',
+                sunlight: 'Full Sun',
+                water: 'Moderate',
+                lifespan: '100–300 years',
+                habit: 'Large evergreen tree (10–30 m tall)',
+                fruit: {
+                    edible: true,
+                    statusLabel: 'Edible Fruit',
+                    description: 'Produces large, fleshy kidney-shaped drupes that ripen from deep green to golden yellow, orange, or crimson. The interior pulp is juicy, fibrous to silky, and richly sweet with tropical floral notes.',
+                    season: 'Late Spring to Mid-Summer (April – July)'
+                },
+                facts: [
+                    'Belongs to the same plant family as cashews and pistachios.',
+                    'Mango trees can still bear abundant fruit well past 100 years of age.',
+                    'In India, the mango is deeply woven into folklore and is the national fruit.'
+                ],
+                photoUrl: 'https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=1000&q=80',
+                photoCaption: 'Ripe Mangifera indica fruits hanging amidst dense tropical foliage.',
+                accentColor: '#e59a2d'
+            },
+            monstera: {
+                id: 'monstera',
+                commonName: 'Monstera Deliciosa',
+                scientificName: 'Monstera deliciosa',
+                family: 'Araceae',
+                emoji: '🌿',
+                modelType: 'monstera',
+                description: 'Famous for its dramatic, naturally split leaves (fenestrations), the Swiss Cheese Plant is an iconic tropical climbing hemiepiphyte that brings lush architectural structure to rainforest understories and interiors.',
+                region: 'Southern Mexico to Panama',
+                climate: 'Humid Tropical',
+                habitat: 'Tropical rainforest floors and climbing up tall tree trunks',
+                soil: 'Rich, airy, peat-based aroid mix with bark and perlite',
+                sunlight: 'Bright Indirect',
+                water: 'Moderate',
+                lifespan: '40+ years',
+                habit: 'Climbing evergreen vine (up to 20 m in wild)',
+                fruit: {
+                    edible: true,
+                    statusLabel: 'Edible When Ripe',
+                    description: 'Produces an ear-like spadix covered in hexagonal green scales. When fully ripe (which takes up to a year), the scales fall away to reveal sweet white flesh tasting like pineapple, banana, and mango. Unripe fruit is toxic.',
+                    season: 'Late Summer to Autumn (rare indoors)'
+                },
+                facts: [
+                    'Leaf holes (fenestrations) allow dappled sunlight to reach lower leaves and withstand heavy tropical winds.',
+                    'Its scientific name "deliciosa" refers specifically to the flavor of its ripe fruit.',
+                    'Uses long aerial roots to anchor onto bark and absorb moisture from humid air.'
+                ],
+                photoUrl: 'https://images.unsplash.com/photo-1614594975525-e45190c55d0b?auto=format&fit=crop&w=1000&q=80',
+                photoCaption: 'Iconic fenestrated leaves of a healthy Monstera deliciosa.',
+                accentColor: '#3f7a4d'
+            },
+            maple: {
+                id: 'maple',
+                commonName: 'Japanese Maple',
+                scientificName: 'Acer palmatum',
+                family: 'Sapindaceae',
+                emoji: '🍁',
+                modelType: 'maple',
+                description: 'A graceful, slow-growing deciduous tree celebrated worldwide for its sculptural branching architecture and delicate palmate leaves that ignite in brilliant shades of crimson, coral, and amber in autumn.',
+                region: 'Japan, Korea, and Eastern China',
+                climate: 'Temperate (Zones 5–8)',
+                habitat: 'Shaded woodland understories and mountain streams',
+                soil: 'Slightly acidic, humus-rich, well-draining loam',
+                sunlight: 'Partial Shade',
+                water: 'Moderate',
+                lifespan: '100+ years',
+                habit: 'Small sculptural deciduous tree (2–10 m tall)',
+                fruit: {
+                    edible: false,
+                    statusLabel: 'Ornamental Seed',
+                    description: 'Produces delicate paired winged seeds known as samaras ("helicopters"). Tiny reddish-purple spring blossoms give way to papery wings that spin in the autumn breeze to disperse seeds far from the parent tree.',
+                    season: 'Spring bloom • Autumn seed drop'
+                },
+                facts: [
+                    'Over 1,000 named cultivars exist with leaf colors ranging from lime green to deep burgundy.',
+                    'The species epithet "palmatum" comes from the Latin word for palm-shaped hand.',
+                    'Widely revered as one of the premier species for the traditional art of bonsai.'
+                ],
+                photoUrl: 'https://images.unsplash.com/photo-1508193638397-1c4234db14d8?auto=format&fit=crop&w=1000&q=80',
+                photoCaption: 'Vibrant autumn foliage of Acer palmatum in soft woodland light.',
+                accentColor: '#c94a38'
+            },
+            sunflower: {
+                id: 'sunflower',
+                commonName: 'Sunflower',
+                scientificName: 'Helianthus annuus',
+                family: 'Asteraceae',
+                emoji: '🌻',
+                modelType: 'sunflower',
+                description: 'An unmistakable annual herb towering on sturdy stalks, topped with radiant golden flower heads composed of hundreds of tiny florets arranged in a hypnotic Fibonacci spiral.',
+                region: 'North America',
+                climate: 'Temperate to Warm',
+                habitat: 'Open prairies, sunny meadows, and agricultural fields',
+                soil: 'Fertile, well-draining loamy soil (pH 6.0–7.5)',
+                sunlight: 'Full Sun',
+                water: 'Moderate',
+                lifespan: '1 year (Annual)',
+                habit: 'Tall upright flowering herb (1.5–3.5 m tall)',
+                fruit: {
+                    edible: true,
+                    statusLabel: 'Edible Seeds',
+                    description: 'What looks like a single flower is actually an inflorescence. Each disk floret matures into a striped black-and-white achene fruit containing a nutrient-dense edible kernel rich in healthy oils and vitamin E.',
+                    season: 'Mid-Summer to Early Autumn'
+                },
+                facts: [
+                    'Young sunflower buds exhibit heliotropism—tracking the sun from east to west each day.',
+                    'Each flower head can contain between 1,000 and 2,000 individual seeds.',
+                    'Sunflowers can help clean toxic heavy metals from contaminated soil (phytoremediation).'
+                ],
+                photoUrl: 'https://images.unsplash.com/photo-1597848212624-a19eb35e2651?auto=format&fit=crop&w=1000&q=80',
+                photoCaption: 'Radiant golden petals of Helianthus annuus facing the afternoon sun.',
+                accentColor: '#eab308'
+            },
+            cactus: {
+                id: 'cactus',
+                commonName: 'Saguaro Cactus',
+                scientificName: 'Carnegiea gigantea',
+                family: 'Cactaceae',
+                emoji: '🌵',
+                modelType: 'cactus',
+                description: 'The towering sentinel of the Sonoran Desert, the saguaro is an iconic columnar cactus whose pleated green skin expands like an accordion to store hundreds of gallons of rainwater during rare desert storms.',
+                region: 'Sonoran Desert (Arizona, Mexico)',
+                climate: 'Arid Desert',
+                habitat: 'Rocky desert slopes and arid bajadas',
+                soil: 'Sandy, gravelly, fast-draining desert soil',
+                sunlight: 'Full Sun',
+                water: 'Very Low',
+                lifespan: '150–200 years',
+                habit: 'Giant columnar succulent (up to 12 m tall)',
+                fruit: {
+                    edible: true,
+                    statusLabel: 'Edible Desert Fruit',
+                    description: 'In late spring, creamy white waxy flowers crown the tips of its arms. They develop into ruby-red, egg-shaped fruits with sweet crimson pulp filled with tiny black seeds, traditionally harvested for jams and syrups.',
+                    season: 'Late Spring Bloom • June Fruit Harvest'
+                },
+                facts: [
+                    'A saguaro may take 50 to 75 years just to grow its very first side arm.',
+                    'When fully hydrated, a large mature saguaro can weigh over 2 tons.',
+                    'Gila woodpeckers carve cool nesting cavities inside the cactus flesh.'
+                ],
+                photoUrl: 'https://images.unsplash.com/photo-1509587584298-0f3b3a3a1797?auto=format&fit=crop&w=1000&q=80',
+                photoCaption: 'Tall ribbed arms of Carnegiea gigantea standing against a clear desert sky.',
+                accentColor: '#567d46'
+            },
+            bamboo: {
+                id: 'bamboo',
+                commonName: 'Bamboo',
+                scientificName: 'Bambusa vulgaris',
+                family: 'Poaceae',
+                emoji: '🎋',
+                modelType: 'bamboo',
+                description: 'Technically a giant evergreen grass rather than a tree, bamboo forms dense, serene groves of hollow segmented culms prized worldwide for their remarkable strength-to-weight ratio and whispering canopy.',
+                region: 'Asia, Pacific Islands & Subtropics',
+                climate: 'Tropical to Temperate',
+                habitat: 'Riverbanks, humid mountain slopes, and groves',
+                soil: 'Moist, fertile, slightly acidic loamy soil',
+                sunlight: 'Full Sun to Partial Shade',
+                water: 'High',
+                lifespan: '60–120 years (clump)',
+                habit: 'Tall clumping woody grass (5–20 m tall)',
+                fruit: {
+                    edible: true,
+                    statusLabel: 'Edible Young Shoots',
+                    description: 'While flowering is extraordinarily rare (occurring once every few decades), young emerging bamboo shoots are a crisp, nutritious culinary staple across Asia. Mature culms are strong enough for structural timber.',
+                    season: 'Spring Shoot Emergence'
+                },
+                facts: [
+                    'Some bamboo species are the fastest-growing plants on Earth, growing up to 91 cm (3 ft) in 24 hours.',
+                    'Bamboo produces roughly 35% more oxygen than an equivalent stand of hardwood trees.',
+                    'Its tensile strength rivals that of mild structural steel.'
+                ],
+                photoUrl: 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=1000&q=80',
+                photoCaption: 'Segmented green stalks and delicate leaves of a serene bamboo grove.',
+                accentColor: '#4e7a48'
+            },
+            lavender: {
+                id: 'lavender',
+                commonName: 'English Lavender',
+                scientificName: 'Lavandula angustifolia',
+                family: 'Lamiaceae',
+                emoji: '💜',
+                modelType: 'lavender',
+                description: 'A beloved aromatic perennial subshrub featuring mounds of silvery-green needle-like foliage topped with slender spikes of deeply fragrant violet-purple flowers that hum with pollinators all summer.',
+                region: 'Mediterranean Basin',
+                climate: 'Dry Temperate / Mediterranean',
+                habitat: 'Sun-baked rocky hillsides and coastal meadows',
+                soil: 'Lean, sandy, alkaline, very well-draining soil',
+                sunlight: 'Full Sun',
+                water: 'Low',
+                lifespan: '10–15 years',
+                habit: 'Compact woody shrub (40–90 cm tall)',
+                fruit: {
+                    edible: true,
+                    statusLabel: 'Edible Aromatic Flowers',
+                    description: 'Produces dense whorls of tiny violet blossoms rich in soothing essential oils. Both fresh and dried buds are used in herbal teas, shortbread, honey infusions, and aromatherapy.',
+                    season: 'Late Spring to Late Summer'
+                },
+                facts: [
+                    'The name "lavender" comes from the Latin "lavare," meaning "to wash," due to its use in Roman baths.',
+                    'Lavender thrives in poor soil—over-fertilizing actually reduces its fragrance.',
+                    'Its calming scent has been shown in studies to help soothe stress and promote rest.'
+                ],
+                photoUrl: 'https://images.unsplash.com/photo-1499002238440-d264edd596ec?auto=format&fit=crop&w=1000&q=80',
+                photoCaption: 'Fragrant violet spikes of Lavandula angustifolia swaying in summer sunlight.',
+                accentColor: '#7e5bef'
+            },
+            strawberry: {
+                id: 'strawberry',
+                commonName: 'Strawberry Plant',
+                scientificName: 'Fragaria × ananassa',
+                family: 'Rosaceae',
+                emoji: '🍓',
+                modelType: 'strawberry',
+                description: 'A compact, low-growing herbaceous perennial adorned with serrated bright-green trifoliate leaves, delicate five-petaled white blossoms, and glossy scarlet berries studded with tiny golden achenes.',
+                region: 'Europe & North America (hybrid origin)',
+                climate: 'Temperate (Zones 4–9)',
+                habitat: 'Sunny garden beds, cool forest edges, and meadows',
+                soil: 'Rich, slightly acidic, moisture-retentive loam',
+                sunlight: 'Full Sun',
+                water: 'Moderate to High',
+                lifespan: '3–5 years (productive)',
+                habit: 'Low spreading groundcover (15–30 cm tall)',
+                fruit: {
+                    edible: true,
+                    statusLabel: 'Edible Berry',
+                    description: 'Botanically an "aggregate accessory fruit," each juicy red strawberry carries roughly 200 tiny golden seeds (achenes) on its outer surface. Renowned for its balanced sweet-tart flavor and vitamin C.',
+                    season: 'Late Spring through Summer'
+                },
+                facts: [
+                    'Strawberries are the only fruit that wears its seeds on the outside.',
+                    'Despite the name, strawberries are not true berries—they belong to the rose family (Rosaceae).',
+                    'They propagate effortlessly by sending out long horizontal stems called "runners."'
+                ],
+                photoUrl: 'https://images.unsplash.com/photo-1464965911861-746a04b4bca6?auto=format&fit=crop&w=1000&q=80',
+                photoCaption: 'Fresh scarlet Fragaria × ananassa berries ripe for harvest.',
+                accentColor: '#dc2626'
+            }
+        };
+
+        // ============================================================
+        // 2. STATE & UI HELPERS
+        // ============================================================
+        let currentPlantId = 'mango';
+        let currentViewMode = '3d'; // '3d' | 'photo' | 'split'
+        let autoRotate = true;
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-msg');
+            toastMsg.textContent = message;
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2600);
+        }
+
+        // Build Quick-Select Chips
+        function renderChips() {
+            const container = document.getElementById('chips-container');
+            const label = container.firstElementChild;
+            container.innerHTML = '';
+            container.appendChild(label);
+
+            Object.values(PLANTS).forEach(plant => {
+                const btn = document.createElement('button');
+                const isActive = plant.id === currentPlantId;
+                btn.className = `shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 border ${
+                    isActive
+                        ? 'bg-sage-700 text-cream-50 border-sage-700 shadow-sm'
+                        : 'bg-white text-sage-700 border-sage-200 hover:border-sage-400 hover:bg-sage-50'
+                }`;
+                btn.innerHTML = `<span>${plant.emoji}</span><span>${plant.commonName}</span>`;
+                btn.onclick = () => selectPlant(plant.id);
+                container.appendChild(btn);
+            });
+        }
+
+        // Populate Details Panel & Photo
+        function selectPlant(plantId) {
+            const plant = PLANTS[plantId];
+            if (!plant) return;
+            currentPlantId = plantId;
+
+            // Update Chips
+            renderChips();
+
+            // Update Details
+            document.getElementById('detail-family').textContent = `Family: ${plant.family}`;
+            document.getElementById('detail-common-name').textContent = plant.commonName;
+            document.getElementById('detail-scientific-name').textContent = plant.scientificName;
+            document.getElementById('detail-emoji').textContent = plant.emoji;
+            document.getElementById('detail-description').textContent = plant.description;
+
+            // Fruit section
+            const badge = document.getElementById('detail-edible-badge');
+            badge.textContent = plant.fruit.statusLabel;
+            if (plant.fruit.edible) {
+                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200';
+            } else {
+                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200';
+            }
+            document.getElementById('detail-fruit-desc').textContent = plant.fruit.description;
+            document.getElementById('detail-harvest').textContent = plant.fruit.season;
+
+            // Habitat
+            document.getElementById('detail-region').textContent = plant.region;
+            document.getElementById('detail-habitat').textContent = plant.habitat;
+            document.getElementById('detail-soil').textContent = plant.soil;
+            document.getElementById('detail-habit').textContent = plant.habit;
+
+            // Metrics strip
+            document.getElementById('metric-sun').textContent = plant.sunlight;
+            document.getElementById('metric-water').textContent = plant.water;
+            document.getElementById('metric-climate').textContent = plant.climate;
+            document.getElementById('metric-lifespan').textContent = plant.lifespan;
+
+            // Facts
+            const factsUl = document.getElementById('detail-facts');
+            factsUl.innerHTML = '';
+            plant.facts.forEach(fact => {
+                const li = document.createElement('li');
+                li.className = 'flex items-start gap-2.5 leading-relaxed';
+                li.innerHTML = `<span class="mt-1.5 w-1.5 h-1.5 rounded-full bg-sage-500 shrink-0"></span><span>${fact}</span>`;
+                factsUl.appendChild(li);
+            });
+
+            // Photo
+            const img = document.getElementById('plant-photo');
+            img.src = plant.photoUrl;
+            img.alt = `${plant.commonName} (${plant.scientificName})`;
+            document.getElementById('photo-caption').textContent = plant.photoCaption;
+
+            // Update 3D Model
+            buildPlantModel(plant.modelType);
+            setCameraPreset('reset');
+        }
+
+        // Graceful SVG fallback if image fails to load
+        function handleImageError() {
+            const plant = PLANTS[currentPlantId];
+            const img = document.getElementById('plant-photo');
+            const svg = `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+                    <defs>
+                        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#e5ebe5"/>
+                            <stop offset="100%" stop-color="#f8f5ee"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="800" height="600" fill="url(#bg)"/>
+                    <circle cx="400" cy="250" r="110" fill="${plant.accentColor}" opacity="0.18"/>
+                    <text x="400" y="275" font-size="110" text-anchor="middle">${plant.emoji}</text>
+                    <text x="400" y="395" font-family="Georgia, serif" font-size="34" font-weight="bold" fill="#263726" text-anchor="middle">${plant.commonName}</text>
+                    <text x="400" y="430" font-family="Georgia, serif" font-style="italic" font-size="20" fill="#588258" text-anchor="middle">${plant.scientificName}</text>
+                    <text x="400" y="470" font-family="sans-serif" font-size="14" fill="#7aa07a" text-anchor="middle">Botanical Specimen Illustration</text>
+                </svg>
+            `;
+            img.src = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+
+        // View Mode Switcher (3D / Photo / Split)
+        function setViewMode(mode) {
+            currentViewMode = mode;
+            const panel3d = document.getElementById('panel-3d');
+            const panelPhoto = document.getElementById('panel-photo');
+            const grid = document.getElementById('stage-grid');
+            const hint = document.getElementById('stage-hint');
+
+            const tab3d = document.getElementById('tab-3d');
+            const tabPhoto = document.getElementById('tab-photo');
+            const tabSplit = document.getElementById('tab-split');
+
+            const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 bg-white text-sage-900 shadow-sm';
+            const inactiveCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-sage-600 hover:text-sage-900';
+
+            tab3d.className = mode === '3d' ? activeCls : inactiveCls;
+            tabPhoto.className = mode === 'photo' ? activeCls : inactiveCls;
+            tabSplit.className = mode === 'split' ? activeCls : inactiveCls;
+
+            if (mode === '3d') {
+                panel3d.classList.remove('hidden');
+                panelPhoto.classList.add('hidden');
+                grid.className = 'grid grid-cols-1 gap-3';
+                hint.textContent = 'Drag to rotate • Scroll to zoom';
+            } else if (mode === 'photo') {
+                panel3d.classList.add('hidden');
+                panelPhoto.classList.remove('hidden');
+                grid.className = 'grid grid-cols-1 gap-3';
+                hint.textContent = 'High-resolution botanical view';
+            } else {
+                panel3d.classList.remove('hidden');
+                panelPhoto.classList.remove('hidden');
+                grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+                hint.textContent = 'Side-by-side 3D & Photo comparison';
+            }
+
+            // Resize Three.js canvas cleanly after layout update
+            setTimeout(onWindowResize, 60);
+        }
+
+        // ============================================================
+        // 3. SEARCH & AUTOCOMPLETE
+        // ============================================================
+        const searchInput = document.getElementById('search-input');
+        const autocompleteDropdown = document.getElementById('autocomplete-dropdown');
+        const clearBtn = document.getElementById('clear-search-btn');
+
+        function filterPlants(query) {
+            const q = query.trim().toLowerCase();
+            if (!q) return [];
+            return Object.values(PLANTS).filter(p =>
+                p.commonName.toLowerCase().includes(q) ||
+                p.scientificName.toLowerCase().includes(q) ||
+                p.family.toLowerCase().includes(q)
+            );
+        }
+
+        searchInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            clearBtn.classList.toggle('hidden', !val);
+
+            if (!val.trim()) {
+                autocompleteDropdown.classList.add('hidden');
+                return;
+            }
+
+            const matches = filterPlants(val);
+            if (matches.length === 0) {
+                autocompleteDropdown.innerHTML = `
+                    <div class="px-4 py-3 text-xs text-sage-500 text-center">
+                        No plants found matching "<strong>${val}</strong>". Try Mango, Monstera, Cactus, or Lavender.
+                    </div>
+                `;
+            } else {
+                autocompleteDropdown.innerHTML = matches.map(p => `
+                    <button
+                        type="button"
+                        onclick="pickSuggestion('${p.id}')"
+                        class="w-full px-4 py-2.5 flex items-center justify-between hover:bg-sage-50 transition-colors border-b border-sage-50 last:border-b-0 text-left"
+                    >
+                        <div class="flex items-center gap-3">
+                            <span class="text-xl">${p.emoji}</span>
+                            <div>
+                                <div class="text-sm font-semibold text-sage-900">${p.commonName}</div>
+                                <div class="text-xs italic text-sage-500">${p.scientificName} • ${p.family}</div>
+                            </div>
+                        </div>
+                        <span class="text-[11px] font-medium text-sage-600 bg-sage-100 px-2 py-0.5 rounded-full">View 3D</span>
+                    </button>
+                `).join('');
+            }
+            autocompleteDropdown.classList.remove('hidden');
+        });
+
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                handleSearchSubmit();
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!searchInput.contains(e.target) && !autocompleteDropdown.contains(e.target)) {
+                autocompleteDropdown.classList.add('hidden');
+            }
+        });
+
+        function pickSuggestion(id) {
+            autocompleteDropdown.classList.add('hidden');
+            searchInput.value = PLANTS[id].commonName;
+            clearBtn.classList.remove('hidden');
+            selectPlant(id);
+            showToast(`Loaded ${PLANTS[id].commonName} in 3D`);
+        }
+
+        function handleSearchSubmit() {
+            const matches = filterPlants(searchInput.value);
+            if (matches.length > 0) {
+                pickSuggestion(matches[0].id);
+            } else if (!searchInput.value.trim()) {
+                showToast('Type a plant name to search');
+            } else {
+                showToast(`No exact match for "${searchInput.value}"`);
+            }
+        }
+
+        function clearSearch() {
+            searchInput.value = '';
+            clearBtn.classList.add('hidden');
+            autocompleteDropdown.classList.add('hidden');
+            searchInput.focus();
+        }
+
+        // ============================================================
+        // 4. THREE.JS PROCEDURAL 3D PLANT ENGINE
+        // ============================================================
+        let scene, camera, renderer, controls;
+        let plantGroup, potGroup;
+        let targetCamPos = null;
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+            const w = container.clientWidth || 600;
+            const h = container.clientHeight || 460;
+
+            scene = new THREE.Scene();
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 100);
+            camera.position.set(0, 3.6, 8.2);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // OrbitControls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 2.8;
+            controls.maxDistance = 16;
+            controls.maxPolarAngle = Math.PI / 2 - 0.03;
+            controls.target.set(0, 1.8, 0);
+            controls.autoRotate = autoRotate;
+            controls.autoRotateSpeed = 1.6;
+
+            // Cancel preset transition if user grabs canvas
+            controls.addEventListener('start', () => {
+                targetCamPos = null;
+            });
+
+            // Soft Studio Lighting
+            const hemiLight = new THREE.HemisphereLight(0xfffdf5, 0x708268, 0.85);
+            hemiLight.position.set(0, 12, 0);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfff9e8, 0.95);
+            dirLight.position.set(6, 10, 6);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 1;
+            dirLight.shadow.camera.far = 30;
+            dirLight.shadow.camera.left = -6;
+            dirLight.shadow.camera.right = 6;
+            dirLight.shadow.camera.top = 6;
+            dirLight.shadow.camera.bottom = -6;
+            scene.add(dirLight);
+
+            const rimLight = new THREE.DirectionalLight(0xcde0cd, 0.45);
+            rimLight.position.set(-6, 4, -5);
+            scene.add(rimLight);
+
+            // Subtle Ground Shadow Plane
+            const groundGeo = new THREE.CircleGeometry(12, 64);
+            const groundMat = new THREE.ShadowMaterial({ opacity: 0.14 });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Soft Botanical Disc Pedestal
+            const discGeo = new THREE.CylinderGeometry(2.6, 2.75, 0.08, 48);
+            const discMat = new THREE.MeshStandardMaterial({ color: 0xdfe7dc, roughness: 0.9 });
+            const disc = new THREE.Mesh(discGeo, discMat);
+            disc.position.y = -0.04;
+            disc.receiveShadow = true;
+            scene.add(disc);
+
+            // Terracotta Botanical Pot Group
+            potGroup = new THREE.Group();
+            const potMat = new THREE.MeshStandardMaterial({ color: 0xc27657, roughness: 0.78, metalness: 0.05 });
+            const potBody = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.82, 1.05, 32), potMat);
+            potBody.position.y = 0.525;
+            potBody.castShadow = true;
+            potBody.receiveShadow = true;
+            potGroup.add(potBody);
+
+            const potRim = new THREE.Mesh(new THREE.CylinderGeometry(1.24, 1.2, 0.18, 32), potMat);
+            potRim.position.y = 1.02;
+            potRim.castShadow = true;
+            potGroup.add(potRim);
+
+            const soilMat = new THREE.MeshStandardMaterial({ color: 0x47362b, roughness: 0.95 });
+            const soil = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.05, 0.12, 32), soilMat);
+            soil.position.y = 1.04;
+            soil.receiveShadow = true;
+            potGroup.add(soil);
+
+            scene.add(potGroup);
+
+            // Plant Group Container
+            plantGroup = new THREE.Group();
+            plantGroup.position.y = 1.05; // Sit neatly inside pot soil
+            scene.add(plantGroup);
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            if (!container || !renderer || !camera) return;
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            if (w === 0 || h === 0) return;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        }
+
+        function clearPlantGroup() {
+            while (plantGroup.children.length > 0) {
+                const obj = plantGroup.children[0];
+                plantGroup.remove(obj);
+            }
+        }
+
+        // Camera Presets
+        function setCameraPreset(preset) {
+            if (!controls) return;
+            controls.target.set(0, 2.0, 0);
+            if (preset === 'front') targetCamPos = new THREE.Vector3(0, 2.6, 8.2);
+            else if (preset === 'top') targetCamPos = new THREE.Vector3(0, 8.8, 0.8);
+            else if (preset === 'side') targetCamPos = new THREE.Vector3(8.2, 2.6, 0);
+            else targetCamPos = new THREE.Vector3(3.6, 3.8, 7.2);
+        }
+
+        function toggleAutoRotate() {
+            autoRotate = !autoRotate;
+            controls.autoRotate = autoRotate;
+            document.getElementById('autorotate-label').textContent = `Auto-Rotate: ${autoRotate ? 'ON' : 'OFF'}`;
+        }
+
+        // ============================================================
+        // 5. DISTINCT PROCEDURAL 3D PLANT GENERATORS
+        // ============================================================
+        function buildPlantModel(type) {
+            clearPlantGroup();
+            switch (type) {
+                case 'mango': buildMangoTree(); break;
+                case 'monstera': buildMonstera(); break;
+                case 'maple': buildJapaneseMaple(); break;
+                case 'sunflower': buildSunflower(); break;
+                case 'cactus': buildSaguaroCactus(); break;
+                case 'bamboo': buildBamboo(); break;
+                case 'lavender': buildLavender(); break;
+                case 'strawberry': buildStrawberry(); break;
+                default: buildMangoTree();
+            }
+        }
+
+        // 1. MANGO TREE: Sturdy branching trunk, lush rounded canopy, dangling golden mangoes
+        function buildMangoTree() {
+            const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b4e38, roughness: 0.9 });
+            const leafMats = [
+                new THREE.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.7 }),
+                new THREE.MeshStandardMaterial({ color: 0x3f8245, roughness: 0.65 }),
+                new THREE.MeshStandardMaterial({ color: 0x265830, roughness: 0.72 })
+            ];
+            const mangoMat = new THREE.MeshStandardMaterial({ color: 0xf09e24, roughness: 0.4 });
+
+            // Main trunk
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.5, 16), barkMat);
+            trunk.position.y = 0.75;
+            trunk.castShadow = true;
+            plantGroup.add(trunk);
+
+            // Branches
+            const branchDefs = [
+                { pos: [0.35, 1.65, 0.2], rot: [0.3, 0, -0.55], h: 1.0 },
+                { pos: [-0.38, 1.6, -0.15], rot: [-0.25, 0, 0.55], h: 0.95 },
+                { pos: [0.05, 1.75, -0.35], rot: [-0.55, 0, 0.1], h: 0.9 }
+            ];
+            branchDefs.forEach(b => {
+                const br = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, b.h, 12), barkMat);
+                br.position.set(...b.pos);
+                br.rotation.set(...b.rot);
+                br.castShadow = true;
+                plantGroup.add(br);
+            });
+
+            // Lush Canopy Clusters
+            const clusters = [
+                [0, 2.55, 0, 0.95], [0.65, 2.25, 0.35, 0.68], [-0.65, 2.2, -0.25, 0.7],
+                [0.2, 2.35, -0.6, 0.66], [-0.35, 2.3, 0.55, 0.64], [0.45, 2.75, -0.2, 0.62],
+                [-0.35, 2.7, 0.25, 0.6]
+            ];
+            clusters.forEach((c, idx) => {
+                const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(c[3], 2), leafMats[idx % leafMats.length]);
+                foliage.position.set(c[0], c[1], c[2]);
+                foliage.castShadow = true;
+                foliage.receiveShadow = true;
+                plantGroup.add(foliage);
+            });
+
+            // Hanging Mangoes
+            const fruits = [
+                [0.72, 1.82, 0.45], [-0.62, 1.78, 0.28], [0.22, 1.85, -0.68],
+                [-0.35, 1.82, -0.58], [0.45, 2.02, 0.62], [0.05, 1.72, 0.78]
+            ];
+            fruits.forEach(f => {
+                const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), mangoMat);
+                fruit.scale.set(0.85, 1.18, 0.85);
+                fruit.position.set(...f);
+                fruit.castShadow = true;
+                plantGroup.add(fruit);
+            });
+        }
+
+        // 2. MONSTERA DELICIOSA: Arching stems with large glossy heart-like leaves
+        function buildMonstera() {
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x3b6e3e, roughness: 0.7 });
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d6639, roughness: 0.45, side: THREE.DoubleSide });
+
+            const leafShape = new THREE.Shape();
+            leafShape.moveTo(0, 0);
+            leafShape.bezierCurveTo(0.45, 0.15, 0.65, 0.65, 0.35, 1.05);
+            leafShape.quadraticCurveTo(0.15, 1.25, 0, 1.32);
+            leafShape.quadraticCurveTo(-0.15, 1.25, -0.35, 1.05);
+            leafShape.bezierCurveTo(-0.65, 0.65, -0.45, 0.15, 0, 0);
+
+            const leafGeo = new THREE.ExtrudeGeometry(leafShape, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 });
+
+            const angles = [0, 0.9, 1.9, 2.9, 3.85, 4.8, 5.6];
+            angles.forEach((ang, idx) => {
+                const h = 1.1 + (idx % 3) * 0.45;
+                const spread = 0.75 + (idx % 2) * 0.35;
+
+                // Curved stem
+                const curve = new THREE.QuadraticBezierCurve3(
+                    new THREE.Vector3(0, 0, 0),
+                    new THREE.Vector3(Math.cos(ang) * spread * 0.35, h * 0.7, Math.sin(ang) * spread * 0.35),
+                    new THREE.Vector3(Math.cos(ang) * spread, h, Math.sin(ang) * spread)
+                );
+                const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.04, 8, false), stemMat);
+                stem.castShadow = true;
+                plantGroup.add(stem);
+
+                // Large leaf blade
+                const leaf = new THREE.Mesh(leafGeo, leafMat);
+                const tip = curve.getPoint(1);
+                leaf.position.copy(tip);
+                leaf.rotation.x = Math.PI / 2.6 + (idx % 2) * 0.2;
+                leaf.rotation.y = -ang + Math.PI / 2;
+                const s = 0.65 + (idx % 3) * 0.14;
+                leaf.scale.set(s, s, s);
+                leaf.castShadow = true;
+                plantGroup.add(leaf);
+            });
+        }
+
+        // 3. JAPANESE MAPLE: Graceful twisting trunk and layered crimson autumn pads
+        function buildJapaneseMaple() {
+            const barkMat = new THREE.MeshStandardMaterial({ color: 0x5c4a42, roughness: 0.85 });
+            const leafMats = [
+                new THREE.MeshStandardMaterial({ color: 0xb8332a, roughness: 0.65 }),
+                new THREE.MeshStandardMaterial({ color: 0xd14b34, roughness: 0.6 }),
+                new THREE.MeshStandardMaterial({ color: 0x8f2420, roughness: 0.7 })
+            ];
+
+            // Sculptural curved trunk
+            const trunkCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0, 0, 0),
+                new THREE.Vector3(0.18, 0.7, 0.05),
+                new THREE.Vector3(-0.12, 1.45, -0.05),
+                new THREE.Vector3(0.1, 2.15, 0.08)
+            ]);
+            const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 20, 0.13, 12, false), barkMat);
+            trunk.castShadow = true;
+            plantGroup.add(trunk);
+
+            // Layered horizontal autumn leaf pads
+            const pads = [
+                { p: [0.55, 2.05, 0.2], s: [0.95, 0.28, 0.75] },
+                { p: [-0.6, 1.85, -0.15], s: [0.88, 0.25, 0.7] },
+                { p: [0.05, 2.55, -0.1], s: [1.05, 0.3, 0.85] },
+                { p: [0.25, 1.55, -0.55], s: [0.7, 0.22, 0.6] },
+                { p: [-0.25, 2.25, 0.45], s: [0.75, 0.24, 0.62] }
+            ];
+            pads.forEach((pad, i) => {
+                const cloud = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 1), leafMats[i % leafMats.length]);
+                cloud.position.set(...pad.p);
+                cloud.scale.set(...pad.s);
+                cloud.castShadow = true;
+                plantGroup.add(cloud);
+            });
+        }
+
+        // 4. SUNFLOWER: Tall green stalk, broad leaves, golden layered petal crown
+        function buildSunflower() {
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x4b7f36, roughness: 0.75 });
+            const centerMat = new THREE.MeshStandardMaterial({ color: 0x422614, roughness: 0.9 });
+            const petalMat = new THREE.MeshStandardMaterial({ color: 0xf4c41c, roughness: 0.45 });
+
+            // Stalk
+            const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.8, 16), stemMat);
+            stalk.position.y = 1.4;
+            stalk.castShadow = true;
+            plantGroup.add(stalk);
+
+            // Side leaves
+            [0.8, 1.45, 2.0].forEach((y, i) => {
+                const side = i % 2 === 0 ? 1 : -1;
+                const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 8), stemMat);
+                leaf.scale.set(1.4, 0.14, 0.75);
+                leaf.position.set(side * 0.45, y, 0);
+                leaf.rotation.z = side * -0.35;
+                leaf.castShadow = true;
+                plantGroup.add(leaf);
+            });
+
+            // Flower Head Group
+            const head = new THREE.Group();
+            head.position.set(0, 2.85, 0.12);
+            head.rotation.x = 0.2;
+
+            // Dark seed disk
+            const disk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.4, 0.18, 24), centerMat);
+            disk.rotation.x = Math.PI / 2;
+            disk.castShadow = true;
+            head.add(disk);
+
+            // Ring of golden petals
+            const petalCount = 18;
+            for (let i = 0; i < petalCount; i++) {
+                const a = (i / petalCount) * Math.PI * 2;
+                const petal = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), petalMat);
+                petal.scale.set(0.75, 2.2, 0.22);
+                petal.position.set(Math.cos(a) * 0.62, Math.sin(a) * 0.62, (i % 2) * 0.03);
+                petal.rotation.z = a - Math.PI / 2;
+                petal.castShadow = true;
+                head.add(petal);
+            }
+
+            plantGroup.add(head);
+        }
+
+        // 5. SAGUARO CACTUS: Ribbed central column with iconic raised desert arms
+        function buildSaguaroCactus() {
+            const cactusMat = new THREE.MeshStandardMaterial({ color: 0x4e7c44, roughness: 0.78 });
+
+            function makeColumn(height, radius) {
+                const grp = new THREE.Group();
+                const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.96, height, 18), cactusMat);
+                cyl.position.y = height / 2;
+                cyl.castShadow = true;
+                grp.add(cyl);
+
+                const cap = new THREE.Mesh(new THREE.SphereGeometry(radius, 18, 12), cactusMat);
+                cap.position.y = height;
+                cap.castShadow = true;
+                grp.add(cap);
+                return grp;
+            }
+
+            // Main trunk
+            const main = makeColumn(2.9, 0.34);
+            plantGroup.add(main);
+
+            // Right arm
+            const rJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.65, 14), cactusMat);
+            rJoint.rotation.z = -Math.PI / 2;
+            rJoint.position.set(0.45, 1.35, 0);
+            plantGroup.add(rJoint);
+
+            const rElbow = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 14), cactusMat);
+            rElbow.position.set(0.76, 1.35, 0);
+            plantGroup.add(rElbow);
+
+            const rArm = makeColumn(1.1, 0.2);
+            rArm.position.set(0.76, 1.35, 0);
+            plantGroup.add(rArm);
+
+            // Left arm
+            const lJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.58, 14), cactusMat);
+            lJoint.rotation.z = Math.PI / 2;
+            lJoint.position.set(-0.42, 1.75, 0);
+            plantGroup.add(lJoint);
+
+            const lElbow = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 14), cactusMat);
+            lElbow.position.set(-0.7, 1.75, 0);
+            plantGroup.add(lElbow);
+
+            const lArm = makeColumn(0.95, 0.18);
+            lArm.position.set(-0.7, 1.75, 0);
+            plantGroup.add(lArm);
+        }
+
+        // 6. BAMBOO: Segmented hollow-look stalks with rings & delicate leaf clusters
+        function buildBamboo() {
+            const stalkMat = new THREE.MeshStandardMaterial({ color: 0x6ea04b, roughness: 0.45 });
+            const nodeMat = new THREE.MeshStandardMaterial({ color: 0x99bd70, roughness: 0.6 });
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x457838, roughness: 0.65 });
+
+            const stalks = [
+                { x: -0.35, z: -0.1, h: 3.1, r: 0.085 },
+                { x: 0.25, z: 0.15, h: 2.75, r: 0.075 },
+                { x: 0.0, z: -0.32, h: 2.45, r: 0.07 },
+                { x: 0.42, z: -0.25, h: 2.2, r: 0.065 }
+            ];
+
+            stalks.forEach(s => {
+                const seg = new THREE.Mesh(new THREE.CylinderGeometry(s.r * 0.9, s.r, s.h, 14), stalkMat);
+                seg.position.set(s.x, s.h / 2, s.z);
+                seg.castShadow = true;
+                plantGroup.add(seg);
+
+                // Bamboo node rings
+                for (let y = 0.55; y < s.h; y += 0.58) {
+                    const ring = new THREE.Mesh(new THREE.TorusGeometry(s.r * 1.04, 0.016, 8, 18), nodeMat);
+                    ring.rotation.x = Math.PI / 2;
+                    ring.position.set(s.x, y, s.z);
+                    plantGroup.add(ring);
+                }
+
+                // Upper foliage tufts
+                for (let i = 0; i < 4; i++) {
+                    const ang = i * 1.57 + s.x;
+                    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), leafMat);
+                    leaf.scale.set(2.1, 0.18, 0.45);
+                    leaf.position.set(s.x + Math.cos(ang) * 0.28, s.h - 0.15 - (i * 0.22), s.z + Math.sin(ang) * 0.28);
+                    leaf.rotation.y = -ang;
+                    leaf.rotation.z = -0.3;
+                    leaf.castShadow = true;
+                    plantGroup.add(leaf);
+                }
+            });
+        }
+
+        // 7. LAVENDER: Mound of silvery-green foliage with fragrant violet flower spikes
+        function buildLavender() {
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x6f8b70, roughness: 0.85 });
+            const flowerMat = new THREE.MeshStandardMaterial({ color: 0x8257d9, roughness: 0.65 });
+
+            // Base silvery mound
+            const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 1), stemMat);
+            bush.scale.set(1.15, 0.65, 1.15);
+            bush.position.y = 0.35;
+            bush.castShadow = true;
+            plantGroup.add(bush);
+
+            // Radiant upright violet spikes
+            const count = 20;
+            for (let i = 0; i < count; i++) {
+                const ang = (i / count) * Math.PI * 2;
+                const dist = 0.18 + (i % 3) * 0.26;
+                const h = 1.25 + (i % 4) * 0.18;
+
+                const spike = new THREE.Group();
+                const st = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, h, 8), stemMat);
+                st.position.y = h / 2;
+                spike.add(st);
+
+                // Stacked violet florets
+                for (let f = 0; f < 4; f++) {
+                    const bud = new THREE.Mesh(new THREE.SphereGeometry(0.065 - f * 0.008, 10, 8), flowerMat);
+                    bud.position.y = h - 0.35 + f * 0.14;
+                    bud.scale.set(0.85, 1.35, 0.85);
+                    bud.castShadow = true;
+                    spike.add(bud);
+                }
+
+                spike.position.set(Math.cos(ang) * dist, 0.2, Math.sin(ang) * dist);
+                spike.rotation.z = -Math.cos(ang) * 0.18;
+                spike.rotation.x = Math.sin(ang) * 0.18;
+                plantGroup.add(spike);
+            }
+        }
+
+        // 8. STRAWBERRY: Low bushy trifoliate leaves with ripe red berries & white blossoms
+        function buildStrawberry() {
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b7d39, roughness: 0.65 });
+            const berryMat = new THREE.MeshStandardMaterial({ color: 0xd92632, roughness: 0.35 });
+            const blossomMat = new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 0.5 });
+
+            // Bushy leaf cluster
+            for (let i = 0; i < 12; i++) {
+                const ang = (i / 12) * Math.PI * 2;
+                const dist = 0.35 + (i % 2) * 0.35;
+                const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 1), leafMat);
+                leaf.scale.set(1.2, 0.32, 0.9);
+                leaf.position.set(Math.cos(ang) * dist, 0.42 + (i % 3) * 0.16, Math.sin(ang) * dist);
+                leaf.rotation.y = -ang;
+                leaf.rotation.z = -0.25;
+                leaf.castShadow = true;
+                plantGroup.add(leaf);
+            }
+
+            // Ripe hanging strawberries
+            const berries = [
+                [0.65, 0.28, 0.35], [-0.62, 0.25, 0.42], [0.22, 0.24, -0.72],
+                [-0.45, 0.32, -0.58], [0.05, 0.26, 0.78]
+            ];
+            berries.forEach(b => {
+                const berry = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.26, 16), berryMat);
+                berry.rotation.x = Math.PI; // Point tip downward
+                berry.position.set(...b);
+                berry.castShadow = true;
+                plantGroup.add(berry);
+            });
+
+            // Tiny white blossoms
+            [[0.35, 0.85, 0.2], [-0.3, 0.92, -0.15], [0.1, 0.88, -0.42]].forEach(bl => {
+                const fl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), blossomMat);
+                fl.scale.set(1, 0.35, 1);
+                fl.position.set(...bl);
+                plantGroup.add(fl);
+            });
+        }
+
+        // Animation Loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (targetCamPos) {
+                camera.position.lerp(targetCamPos, 0.08);
+                if (camera.position.distanceTo(targetCamPos) < 0.05) {
+                    targetCamPos = null;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Initialize App on Load
+        window.addEventListener('DOMContentLoaded', () => {
+            initThreeJS();
+            renderChips();
+            selectPlant('mango');
+        });
+    </script>
+</body>
+</html>
