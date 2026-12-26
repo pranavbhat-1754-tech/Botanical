@@ -740,10 +740,10 @@
         // ============================================================
         // 3. LIVE GEMINI API + GOOGLE SEARCH GROUNDING
         // ============================================================
+        //const apiKey = "AQ.Ab8RN6JUo3zUx5M7VWXT3HCrCKgD1zblN_VLC1_lVTxIisK4TQ"; // Canvas runtime injects the API key automatically
+
+        async function fetchPlantFromGemini(plantName) {
         const apiKey = "AQ.Ab8RN6JUo3zUx5M7VWXT3HCrCKgD1zblN_VLC1_lVTxIisK4TQ"; // Canvas runtime injects the API key automatically
-
-        async function fetchPlantFromGemini(plantName, apiKey) {
-
         const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
   const response = await fetch(endpoint, {
