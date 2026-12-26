@@ -741,8 +741,8 @@
         // 3. LIVE GEMINI API + GOOGLE SEARCH GROUNDING
         // ============================================================
         async function fetchPlantFromGemini(query) {
-            const apiKey = "AQ.Ab8RN6JUo3zUx5M7VWXT3HCrCKgD1zblN_VLC1_lVTxIisK4TQ"; // Canvas runtime injects the API key automatically
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            //const apiKey = "AQ.Ab8RN6JUo3zUx5M7VWXT3HCrCKgD1zblN_VLC1_lVTxIisK4TQ"; // Canvas runtime injects the API key automatically
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=AQ.Ab8RN6JUo3zUx5M7VWXT3HCrCKgD1zblN_VLC1_lVTxIisK4TQ`;
 
             const systemInstruction = `You are a world-class botanist and taxonomy expert.
 Search for accurate, real-world botanical details about the plant requested by the user.
